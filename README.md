@@ -49,23 +49,41 @@ python main.py train --input data/processed/integrated_cars.csv --output outputs
 The included example files are synthetic demonstration rows, not real data, and are intentionally insufficient for the assignment's sample-size requirement. The prepare command does not scrape sites; it expects CSV exports. The train command requires enough valid samples and features and reports any insufficiency clearly.
 Folder structure
 .
+
 ├── .github/workflows/tests.yml
+
 ├── .vscode/{extensions.json,settings.json}
+
 ├── data/
+
 │   ├── raw/                      # authorized source exports and MSRP lookup
+
 │   └── processed/                # standardized integrated data
+
 ├── notebooks/                    # exploratory analysis
+
 ├── outputs/{figures,models}/     # generated results
+
 ├── reports/                      # final report
+
 ├── src/
+
 │   ├── collection/               # source-specific import stubs
+
 │   ├── preprocessing/            # common schema, validation and joins
+
 │   ├── features/                 # text and numeric feature generation
+
 │   ├── models/                   # training and evaluation
+
 │   └── visualization/            # plotting
+
 ├── tests/
+
 ├── main.py                       # CLI entry point
+
 └── requirements.txt
+
 Data contract
 Required listing columns: source, listing_id, listing_price, make, model, model_year, trim, mileage, description. Recommended additional columns: vin, body_style, transmission, fuel_type, drivetrain, exterior_color, condition, location, seller_type, listing_url, collection_date.
 
