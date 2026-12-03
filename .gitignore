@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.py[cod]
+data/raw/*
+!data/raw/.gitkeep
+!data/raw/carvana.csv
+!data/raw/facebook_marketplace.csv
+!data/raw/craigslist.csv
+!data/raw/cars_com.csv
+!data/raw/msrp.csv
+data/processed/*
+!data/processed/.gitkeep
+outputs/figures/*
+!outputs/figures/.gitkeep
+outputs/models/*
+!outputs/models/.gitkeep
