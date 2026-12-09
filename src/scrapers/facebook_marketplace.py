@@ -14,11 +14,37 @@ from .cars_com import COLUMNS, StructuredData, objects, scalar
 
 
 class MarketplaceData(StructuredData):
+    def __init__(self):
+        super().__init__()
+        self.saved_url = ""
+        self.viewer_depth = 0
+        self.viewer_text = []
+
+    def handle_comment(self, comment):
+        match = re.fullmatch(r"\s*saved from url=\(\d+\)(\S+)\s*", comment)
+        if match:
+            self.saved_url = match[1]
+
     def handle_starttag(self, tag, attrs):
-        if tag == "script" and dict(attrs).get("type") in {
+        attributes = dict(attrs)
+        if tag == "div":
+            if self.viewer_depth or attributes.get("aria-label") == "Marketplace Listing Viewer":
+                self.viewer_depth += 1
+        if tag == "script" and attributes.get("type") in {
             "application/json", "application/ld+json"
         }:
             self.current = []
+
+
+    def handle_endtag(self, tag):
+        super().handle_endtag(tag)
+        if tag == "div" and self.viewer_depth:
+            self.viewer_depth -= 1
+
+    def handle_data(self, data):
+        super().handle_data(data)
+        if self.viewer_depth and self.current is None and data.strip():
+            self.viewer_text.append(data.strip())
 
 
 def item_id(url):
@@ -42,7 +68,11 @@ def numeric(value, pattern):
 def listing_row(html, collection_date, url=""):
     parser = MarketplaceData()
     parser.feed(html)
-    expected_id = item_id(url)
+    expected_id = item_id(url or parser.saved_url)
+    if expected_id:
+        rendered = rendered_listing(parser.viewer_text, expected_id, collection_date)
+        if rendered:
+            return rendered
     for block in parser.blocks:
         try:
             document = json.loads(block)
@@ -98,6 +128,58 @@ def listing_row(html, collection_date, url=""):
             if all(row[field] for field in ("listing_price", "make", "model", "model_year", "mileage")):
                 return row
     return None
+
+
+def rendered_listing(parts, identifier, collection_date):
+    if "About this vehicle" not in parts:
+        return None
+    about = parts.index("About this vehicle")
+    if not about:
+        return None
+    title = re.fullmatch(r"((?:19|20)\d{2})\s+(\S+)\s+(.+)", parts[0])
+    price = next((numeric(value[1:], r"([0-9,]+(?:\.[0-9]+)?)")
+                  for value in parts[1:about] if re.fullmatch(r"\$[0-9,]+(?:\.[0-9]+)?", value)), "")
+    details = parts[about + 1:]
+    description = ""
+    for heading in ("Seller's description", "Seller’s description"):
+        if heading in details:
+            index = details.index(heading)
+            description = details[index + 1] if index + 1 < len(details) else ""
+            details = details[:index]
+            break
+
+    row = {}
+    for value in details:
+        match = re.fullmatch(r"Driven ([\d,]+) (miles|km)", value, re.I)
+        if match:
+            distance = int(match[1].replace(",", ""))
+            row["mileage"] = distance if match[2].lower() == "miles" else round(distance / 1.609344)
+        elif value.startswith("Exterior color: "):
+            row["exterior_color"] = value.removeprefix("Exterior color: ").split(" · ", 1)[0]
+        elif value.startswith("Fuel type: "):
+            row["fuel_type"] = value.removeprefix("Fuel type: ")
+        elif value.endswith(" transmission"):
+            row["transmission"] = value.removesuffix(" transmission")
+        elif value.endswith(" condition"):
+            row["condition"] = value.removesuffix(" condition")
+    if not title or not price or "mileage" not in row:
+        return None
+    location = ""
+    if "in" in parts[:about]:
+        location = parts[parts.index("in") + 1]
+    row.update(
+        source="facebook_marketplace",
+        listing_id=identifier,
+        listing_price=price,
+        model_year=title[1],
+        make=title[2],
+        model=title[3],
+        description=description,
+        location=location,
+        listing_url=f"https://www.facebook.com/marketplace/item/{identifier}/",
+        collection_date=collection_date,
+    )
+    return row
 
 
 def main():
